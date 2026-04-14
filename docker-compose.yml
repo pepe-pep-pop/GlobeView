@@ -1,0 +1,24 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_MAPTILER_API_KEY: ${VITE_MAPTILER_API_KEY}
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+    restart: unless-stopped

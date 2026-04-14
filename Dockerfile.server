@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1.6
+
+# ---------- builder ----------
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+# Install all deps (incl. tsx in devDependencies) for build/typecheck
+COPY server/package.json server/package-lock.json ./
+RUN npm ci
+
+# Copy server sources
+COPY server/tsconfig.json ./tsconfig.json
+COPY server/src ./src
+
+# ---------- runtime ----------
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    PORT=3001 \
+    HOST=0.0.0.0
+
+# Install production deps + tsx (needed at runtime since we run TS directly)
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev \
+ && npm install --no-save tsx@^4.21.0 \
+ && npm cache clean --force
+
+# Copy compiled/source files from builder
+COPY --from=builder /app/src ./src
+COPY --from=builder /app/tsconfig.json ./tsconfig.json
+
+# Non-root user
+RUN addgroup -S app && adduser -S app -G app && chown -R app:app /app
+USER app
+
+EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/api/health || exit 1
+
+CMD ["npx", "tsx", "src/index.ts"]
